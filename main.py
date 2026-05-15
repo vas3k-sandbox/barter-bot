@@ -127,6 +127,7 @@ async def start_captcha(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         reply_markup=keyboard,
         parse_mode="HTML",
         disable_web_page_preview=True,
+        do_quote=True,
     )
     context.application.bot_data["pending_captchas"][captcha_id]["captcha_message_id"] = (
         captcha_message.message_id
