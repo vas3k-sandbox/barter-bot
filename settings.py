@@ -23,6 +23,7 @@ TELEGRAM_CHAT_ID = int(_require_env("TELEGRAM_CHAT_ID"))
 CLUB_API_BASE = "https://vas3k.club"
 CLUB_SERVICE_TOKEN = _require_env("CLUB_SERVICE_TOKEN")
 MEMBER_REACTION = "👌"
+NON_MEMBER_NOTICE_TIMEOUT_SECONDS = 30
 
 # Webhook (not required in DEBUG mode)
 WEBHOOK_URL = os.environ.get("WEBHOOK_URL") if not DEBUG else None

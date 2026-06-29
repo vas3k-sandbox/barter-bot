@@ -46,6 +46,52 @@ async def fetch_club_user(telegram_id: int) -> dict | None:
     return response.json().get("user")
 
 
+async def non_member_notice_timeout(context: ContextTypes.DEFAULT_TYPE) -> None:
+    data = context.job.data
+    await delete_messages(context, data["chat_id"], data["message_id"])
+
+
+async def notify_non_member(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    user,
+    message_thread_id: int | None,
+) -> None:
+    mention = f"@{user.username}" if user.username else user.full_name
+    text = (
+        f"{mention} в этом топике могут писать только люди с активной подпиской в Клубе. "
+        "Проверьте, что у вас она есть и не истекла ☝️"
+    )
+    send_kwargs: dict = {"chat_id": chat_id, "text": text}
+    if message_thread_id is not None:
+        send_kwargs["message_thread_id"] = message_thread_id
+
+    try:
+        notification = await context.bot.send_message(**send_kwargs)
+    except Exception:
+        logger.exception("Failed to send non-member notice in chat %s", chat_id)
+        return
+
+    logger.debug(
+        "Non-member notice %s sent, will delete in %ss",
+        notification.message_id,
+        settings.NON_MEMBER_NOTICE_TIMEOUT_SECONDS,
+    )
+    if context.job_queue is None:
+        logger.warning(
+            "JobQueue is not available, non-member notice %s will not be auto-deleted",
+            notification.message_id,
+        )
+        return
+
+    context.job_queue.run_once(
+        non_member_notice_timeout,
+        when=settings.NON_MEMBER_NOTICE_TIMEOUT_SECONDS,
+        data={"chat_id": chat_id, "message_id": notification.message_id},
+        name=f"non_member_notice:{notification.message_id}",
+    )
+
+
 async def enforce_membership(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     """Return True if the user has active membership and the message may stay."""
     message = update.effective_message
@@ -70,6 +116,12 @@ async def enforce_membership(update: Update, context: ContextTypes.DEFAULT_TYPE)
             message.message_id, user.id, user.username,
         )
         await delete_messages(context, message.chat_id, message.message_id)
+        await notify_non_member(
+            context,
+            message.chat_id,
+            user,
+            message.message_thread_id,
+        )
         return False
 
     logger.debug("User telegram_id=%s is an active member, setting reaction", user.id)
